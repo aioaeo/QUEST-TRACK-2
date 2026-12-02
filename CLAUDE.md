@@ -13,6 +13,11 @@
 ## 저장
 - GitHub 에 올리는 건 내가 하자고 할 때만 해.
 - 기본 브랜치는 main 이야. 내 허락 없이 다른 브랜치를 만들지 마.
+- 이 프로젝트의 커밋·푸시는 항상 GitHub 계정 aioaeo (anstjgud0504@gmail.com) 로 해. 커밋이나 푸시 전에 아래를 확인하고, 다르면 묻지 말고 네가 바로 바꿔.
+  - `git config user.email` 이 anstjgud0504@gmail.com 이 아니면 → `git config --local user.email "anstjgud0504@gmail.com"`, `git config --local user.name "aioaeo"`
+  - `gh api user --jq .login` 이 aioaeo 가 아니면 → `gh auth switch -h github.com -u aioaeo`
+  - `git config --local credential.https://github.com.username` 이 aioaeo 가 아니면 → `git config --local credential.https://github.com.username aioaeo`
+  - 전환이 안 되면(aioaeo 로그인이 풀렸을 때 등) 커밋·푸시하지 말고 나에게 알려 줘.
 
 ## 지킬 것
 - 이 저장소는 누구나 볼 수 있는 공개 저장소야.
