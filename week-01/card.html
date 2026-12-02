@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>몬스터 카드깡</title>
+<style>
+  :root {
+    --bg: #1b1f3a; --panel: #262b4f; --text: #f4f5ff; --muted: #a9addb;
+    --gold: #ffcc33; --accent: #ff5d73; --ok: #4ade80;
+    --common: #9ca3af; --rare: #60a5fa; --super: #c084fc; --legend: #fbbf24;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Malgun Gothic", system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; padding: 14px 16px; background: var(--panel); position: sticky; top: 0; z-index: 5; }
+  h1 { margin: 0; font-size: 22px; }
+  .money { font-size: 20px; font-weight: bold; color: var(--gold); }
+  .money.bump { animation: bump .3s; }
+  @keyframes bump { 50% { transform: scale(1.25); } }
+  main { max-width: 1000px; margin: 0 auto; padding: 16px; }
+  .howto { background: #2f3561; border-left: 5px solid var(--gold); border-radius: 8px; padding: 10px 14px; margin-bottom: 16px; line-height: 1.6; }
+  .howto b { color: var(--gold); }
+  .howto ol { margin: 4px 0 0; padding-left: 20px; }
+  section { background: var(--panel); border-radius: 12px; padding: 14px; margin-bottom: 16px; }
+  h2 { margin: 0 0 10px; font-size: 18px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  button { font: inherit; border: 0; border-radius: 8px; padding: 9px 14px; cursor: pointer; background: var(--accent); color: white; font-weight: bold; }
+  button:hover { filter: brightness(1.1); }
+  button:disabled { background: #555a80; cursor: not-allowed; filter: none; }
+  button.alt { background: #4b5196; }
+  button.small { padding: 5px 9px; font-size: 13px; }
+  .msg { min-height: 24px; margin-top: 8px; color: var(--muted); }
+
+  .pack { width: 120px; height: 160px; border-radius: 10px; background: linear-gradient(135deg, #b8860b, #ffd76a 45%, #fff3c4 55%, #d4a017); display: flex; flex-direction: column; align-items: center; justify-content: center; color: #5a3b00; box-shadow: 0 4px 0 #7a5a00; font-weight: bold; }
+  .pack .num { font-size: 52px; line-height: 1; }
+  .pack .sub { font-size: 13px; }
+  .sub-title { font-size: 13px; color: var(--gold); margin-left: 6px; }
+  .stock { color: var(--muted); }
+
+  .cards { display: flex; flex-wrap: wrap; gap: 12px; }
+  .card { width: 130px; height: 182px; border-radius: 10px; position: relative; cursor: pointer; perspective: 600px; }
+  .card .inner { width: 100%; height: 100%; position: relative; transition: transform .5s; transform-style: preserve-3d; }
+  .card.open .inner { transform: rotateY(180deg); }
+  .face { position: absolute; inset: 0; border-radius: 10px; backface-visibility: hidden; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 8px; }
+  .back { background: repeating-linear-gradient(45deg, #3a3f7a 0 10px, #31356a 10px 20px); border: 3px solid #555ca8; justify-content: center; font-size: 34px; }
+  .front { transform: rotateY(180deg); background: #fff; color: #222; border: 4px solid var(--c); }
+  .front .art { font-size: 54px; }
+  .front .name { font-weight: bold; }
+  .front .rar { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: var(--c); color: #111; font-weight: bold; }
+  .front .info { font-size: 12px; color: #555; }
+  .card.legend.open .front { box-shadow: 0 0 18px var(--legend); }
+
+  .stage { display: flex; flex-direction: column; align-items: center; gap: 10px; margin-top: 10px; }
+  .stage:empty { display: none; }
+  .stage .big { width: 200px; height: 280px; animation: slidein .35s; }
+  .stage .big .art { font-size: 90px; }
+  .stage .big .name { font-size: 20px; }
+  .stage .big .back { font-size: 60px; }
+  .counter { color: var(--muted); }
+  @keyframes slidein { from { transform: translateX(120px) rotate(8deg); opacity: 0; } }
+  .sleeved .front { outline: 5px solid var(--sleeve); outline-offset: 3px; }
+  .sleevetag { position: absolute; top: -8px; right: -8px; background: var(--sleeve); color: #111; font-size: 11px; font-weight: bold; padding: 2px 6px; border-radius: 6px; z-index: 2; }
+
+  .coll .card { cursor: default; }
+  .coll .card .inner { transform: rotateY(180deg); }
+  .coll-item { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .btns { display: flex; gap: 4px; }
+
+  .sleeve-shop { display: flex; flex-wrap: wrap; gap: 8px; }
+  .swatch { display: flex; align-items: center; gap: 6px; background: #31376a; padding: 6px 10px; border-radius: 8px; }
+  .dot { width: 18px; height: 18px; border-radius: 4px; }
+  .empty { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>🃏 몬스터 카드깡 <span class="sub-title">🎉 30주년 기념 에디션</span></h1>
+  <div class="money" id="money">💰 0원</div>
+</header>
+<main>
+  <div class="howto">
+    <b>사용법</b>
+    <ol>
+      <li><b>팩 사기</b>(100원) → <b>팩 까기</b>를 누르면 카드 5장이 나와. 카드를 누르면 뒤집히고, 한 번 더 누르면 다음 장으로 넘어가!</li>
+      <li>내 카드에서 <b>슬리브 끼우기</b>를 하면 카드가 보호돼서 <b>팔 때 1.5배</b> 받아.</li>
+      <li>돈이 없으면 <b>카드 팔기</b>나 <b>용돈 받기</b>로 돈을 벌어. 진행은 자동 저장돼.</li>
+    </ol>
+  </div>
+
+  <section>
+    <h2>🛒 카드 팩</h2>
+    <div class="row">
+      <div class="pack"><div class="num">30</div><div class="sub">주년 기념팩</div><div>✨</div></div>
+      <div>
+        <div class="stock" id="stock">가진 팩: 0개</div>
+        <div class="row" style="margin-top:8px">
+          <button id="buyPack">팩 사기 (100원)</button>
+          <button id="openPack">팩 까기</button>
+          <button id="allowance" class="alt">용돈 받기 (+20원)</button>
+        </div>
+        <div class="stock" style="margin-top:8px">확률 · 일반 60% · 레어 28% · 슈퍼레어 10% · 전설 2%</div>
+      </div>
+    </div>
+    <div class="msg" id="msg"></div>
+    <div class="stage" id="opened"></div>
+  </section>
+
+  <section>
+    <h2>🧤 슬리브 가게</h2>
+    <div class="stock" style="margin-bottom:8px">슬리브를 사 두면 내 카드에 끼울 수 있어. 한 장에 하나씩 써.</div>
+    <div class="sleeve-shop" id="sleeveShop"></div>
+  </section>
+
+  <section>
+    <h2>📚 내 카드 <span class="stock" id="collCount"></span></h2>
+    <div class="row" style="margin-bottom:10px">
+      <label class="stock">끼울 슬리브:
+        <select id="sleevePick"></select>
+      </label>
+      <button id="sellCommons" class="alt small">슬리브 없는 일반 카드 모두 팔기</button>
+      <button id="reset" class="alt small">처음부터 다시</button>
+    </div>
+    <div class="cards coll" id="coll"></div>
+  </section>
+</main>
+
+<script>
+const RARITY = {
+  common: { label: "일반", color: "var(--common)", price: 10, weight: 60 },
+  rare:   { label: "레어", color: "var(--rare)", price: 40, weight: 28 },
+  super:  { label: "슈퍼레어", color: "var(--super)", price: 150, weight: 10 },
+  legend: { label: "전설", color: "var(--legend)", price: 800, weight: 2 },
+};
+const MONSTERS = [
+  { name: "불꼬미", art: "🦎", type: "불", r: "common" },
+  { name: "물방울이", art: "🐟", type: "물", r: "common" },
+  { name: "새싹뿅", art: "🌱", type: "풀", r: "common" },
+  { name: "찌릿쥐", art: "🐭", type: "전기", r: "common" },
+  { name: "돌멩군", art: "🪨", type: "바위", r: "common" },
+  { name: "깃털콩", art: "🐤", type: "비행", r: "common" },
+  { name: "버섯돌이", art: "🍄", type: "풀", r: "common" },
+  { name: "불여우", art: "🦊", type: "불", r: "rare" },
+  { name: "파도거북", art: "🐢", type: "물", r: "rare" },
+  { name: "번개늑대", art: "🐺", type: "전기", r: "rare" },
+  { name: "꽃사슴", art: "🦌", type: "풀", r: "rare" },
+  { name: "유령냥", art: "👻", type: "고스트", r: "rare" },
+  { name: "얼음펭", art: "🐧", type: "얼음", r: "super" },
+  { name: "강철곰", art: "🐻", type: "강철", r: "super" },
+  { name: "별빛나비", art: "🦋", type: "요정", r: "super" },
+  { name: "하늘용", art: "🐉", type: "드래곤", r: "legend" },
+  { name: "태양사자", art: "🦁", type: "불", r: "legend" },
+];
+const SLEEVES = [
+  { id: "red", name: "빨강", color: "#ff5d73", price: 20 },
+  { id: "blue", name: "파랑", color: "#60a5fa", price: 20 },
+  { id: "green", name: "초록", color: "#4ade80", price: 20 },
+  { id: "gold", name: "황금", color: "#fbbf24", price: 60 },
+];
+const PACK_PRICE = 100, START_MONEY = 500, SLEEVE_BONUS = 1.5;
+
+let state = load();
+function fresh() { return { money: START_MONEY, packs: 0, cards: [], sleeves: {}, nextId: 1 }; }
+function load() {
+  try { const s = JSON.parse(localStorage.getItem("monsterCardGame")); if (s && typeof s.money === "number") return s; } catch (e) {}
+  return fresh();
+}
+function save() { try { localStorage.setItem("monsterCardGame", JSON.stringify(state)); } catch (e) {} }
+
+const $ = id => document.getElementById(id);
+function say(t) { $("msg").textContent = t; }
+function bumpMoney() { const m = $("money"); m.classList.remove("bump"); void m.offsetWidth; m.classList.add("bump"); }
+
+function sellPrice(card) {
+  const base = RARITY[MONSTERS[card.m].r].price;
+  return card.sleeve ? Math.round(base * SLEEVE_BONUS) : base;
+}
+
+function drawMonster() {
+  const total = Object.values(RARITY).reduce((a, r) => a + r.weight, 0);
+  let roll = Math.random() * total, rarity = "common";
+  for (const [k, r] of Object.entries(RARITY)) { if (roll < r.weight) { rarity = k; break; } roll -= r.weight; }
+  const pool = MONSTERS.map((m, i) => i).filter(i => MONSTERS[i].r === rarity);
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function cardHTML(card, opened) {
+  const m = MONSTERS[card.m], r = RARITY[m.r];
+  const sl = card.sleeve ? SLEEVES.find(s => s.id === card.sleeve) : null;
+  return `<div class="card ${m.r} ${opened ? "open" : ""} ${sl ? "sleeved" : ""}" style="--c:${r.color};${sl ? "--sleeve:" + sl.color : ""}" data-id="${card.id}">
+    ${sl ? `<span class="sleevetag">${sl.name} 슬리브</span>` : ""}
+    <div class="inner">
+      <div class="face back">❓</div>
+      <div class="face front">
+        <span class="rar">${r.label}</span>
+        <div class="art">${m.art}</div>
+        <div class="name">${m.name}</div>
+        <div class="info">${m.type} 타입 · ${sellPrice(card)}원</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+function render() {
+  $("money").textContent = `💰 ${state.money.toLocaleString()}원`;
+  $("stock").textContent = `가진 팩: ${state.packs}개`;
+  $("buyPack").disabled = state.money < PACK_PRICE;
+  $("openPack").disabled = state.packs < 1 || revealing();
+
+  $("sleeveShop").innerHTML = SLEEVES.map(s => `
+    <div class="swatch"><span class="dot" style="background:${s.color}"></span>
+      ${s.name} (${s.price}원) · ${state.sleeves[s.id] || 0}장
+      <button class="small" data-buy="${s.id}" ${state.money < s.price ? "disabled" : ""}>사기</button>
+    </div>`).join("");
+
+  const pick = $("sleevePick"), prev = pick.value;
+  pick.innerHTML = SLEEVES.map(s => `<option value="${s.id}">${s.name} (${state.sleeves[s.id] || 0}장)</option>`).join("");
+  if (prev) pick.value = prev;
+
+  const sorted = [...state.cards].sort((a, b) => sellPrice(b) - sellPrice(a));
+  $("collCount").textContent = `(${state.cards.length}장)`;
+  $("coll").innerHTML = sorted.length ? sorted.map(c => `
+    <div class="coll-item">${cardHTML(c, true)}
+      <div class="btns">
+        ${c.sleeve ? `<button class="small alt" data-unsleeve="${c.id}">슬리브 빼기</button>`
+                   : `<button class="small alt" data-sleeve="${c.id}">슬리브 끼우기</button>`}
+        <button class="small" data-sell="${c.id}">${sellPrice(c)}원에 팔기</button>
+      </div>
+    </div>`).join("") : `<div class="empty">아직 카드가 없어. 팩을 사서 까 봐!</div>`;
+  save();
+}
+
+$("buyPack").onclick = () => {
+  if (state.money < PACK_PRICE) return say("돈이 모자라!");
+  state.money -= PACK_PRICE; state.packs++; bumpMoney();
+  say("팩을 샀어! '팩 까기'를 눌러 봐."); render();
+};
+
+$("openPack").onclick = () => {
+  if (state.packs < 1) return say("팩이 없어. 먼저 팩을 사!");
+  state.packs--;
+  const newCards = Array.from({ length: 5 }, () => ({ id: state.nextId++, m: drawMonster(), sleeve: null }));
+  state.cards.push(...newCards);
+  reveal = { cards: newCards, i: 0 };
+  showReveal();
+  say("카드를 눌러서 뒤집어 봐!");
+  render();
+};
+
+let reveal = { cards: [], i: 0 };
+function revealing() { return reveal.i < reveal.cards.length; }
+
+function showReveal() {
+  const st = $("opened");
+  if (!revealing()) {
+    st.innerHTML = reveal.cards.length
+      ? `<div class="counter">이번 팩에서 나온 카드 (아래 '내 카드'에 들어갔어)</div>
+         <div class="cards">${reveal.cards.map(c => cardHTML(c, true)).join("")}</div>`
+      : "";
+    render();
+    return;
+  }
+  const c = reveal.cards[reveal.i];
+  st.innerHTML = `<div class="counter">${reveal.i + 1} / ${reveal.cards.length}장</div>
+    ${cardHTML(c, false).replace('class="card', 'class="card big')}
+    <button id="nextCard" class="alt">뒤집기</button>`;
+}
+
+function stepReveal() {
+  if (!revealing()) return;
+  const el = $("opened").querySelector(".big");
+  if (!el.classList.contains("open")) {
+    el.classList.add("open");
+    const m = MONSTERS[reveal.cards[reveal.i].m];
+    if (m.r === "legend") say(`🎉 대박! 전설 카드 ${m.name}!`);
+    else if (m.r === "super") say(`✨ 슈퍼레어 ${m.name}가 나왔어!`);
+    else say(`${RARITY[m.r].label} 카드 ${m.name}!`);
+    $("nextCard").textContent = reveal.i + 1 < reveal.cards.length ? "다음 카드 ▶" : "모아 보기";
+  } else {
+    reveal.i++;
+    showReveal();
+  }
+}
+
+$("opened").onclick = e => {
+  if (e.target.closest(".big") || e.target.id === "nextCard") stepReveal();
+};
+
+$("allowance").onclick = () => { state.money += 20; bumpMoney(); say("용돈 20원을 받았어."); render(); };
+
+$("sleeveShop").onclick = e => {
+  const id = e.target.dataset.buy; if (!id) return;
+  const s = SLEEVES.find(x => x.id === id);
+  if (state.money < s.price) return;
+  state.money -= s.price; state.sleeves[id] = (state.sleeves[id] || 0) + 1; bumpMoney();
+  $("sleevePick").value = id; render();
+};
+
+$("coll").onclick = e => {
+  const d = e.target.dataset;
+  if (d.sell) {
+    const i = state.cards.findIndex(c => c.id == d.sell);
+    const c = state.cards[i], price = sellPrice(c);
+    state.money += price; state.cards.splice(i, 1); bumpMoney();
+    say(`${MONSTERS[c.m].name}를 ${price}원에 팔았어.`);
+  } else if (d.sleeve) {
+    const sid = $("sleevePick").value;
+    if (!state.sleeves[sid]) { say("그 색 슬리브가 없어. 슬리브 가게에서 먼저 사!"); return; }
+    state.sleeves[sid]--; state.cards.find(c => c.id == d.sleeve).sleeve = sid;
+    say("슬리브를 끼웠어! 이제 팔 때 1.5배야.");
+  } else if (d.unsleeve) {
+    const c = state.cards.find(c => c.id == d.unsleeve);
+    state.sleeves[c.sleeve] = (state.sleeves[c.sleeve] || 0) + 1; c.sleeve = null;
+    say("슬리브를 뺐어. 슬리브는 다시 쓸 수 있어.");
+  } else return;
+  render();
+};
+
+$("sellCommons").onclick = () => {
+  const sell = state.cards.filter(c => MONSTERS[c.m].r === "common" && !c.sleeve);
+  if (!sell.length) return say("팔 일반 카드가 없어.");
+  const total = sell.reduce((a, c) => a + sellPrice(c), 0);
+  state.cards = state.cards.filter(c => !sell.includes(c));
+  state.money += total; bumpMoney();
+  say(`일반 카드 ${sell.length}장을 ${total}원에 팔았어.`); render();
+};
+
+$("reset").onclick = () => {
+  state = fresh(); reveal = { cards: [], i: 0 }; $("opened").innerHTML = ""; say("처음부터 다시 시작해! 500원을 받았어."); render();
+};
+
+render();
+</script>
+</body>
+</html>
