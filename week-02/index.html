@@ -21,7 +21,7 @@
   #hall{position:fixed;inset:0;overflow:hidden;background:var(--wall);}
   #c3d{position:absolute;inset:0;width:100%;height:100%;display:block}
   #shade{position:absolute;inset:0;pointer-events:none;
-    background:radial-gradient(ellipse at 50% 45%,transparent 30%,#000a 100%);}
+    background:radial-gradient(ellipse at 50% 45%,transparent 18%,#000e 95%);}
   #flick{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none}
   .flicker #flick{animation:flick 6s infinite}
   @keyframes flick{0%,91%,100%{opacity:0}92%{opacity:.55}93%{opacity:.05}95%{opacity:.4}96%{opacity:0}}
@@ -66,6 +66,8 @@
   #pad [data-k="ArrowRight"]{grid-column:3;grid-row:2}
   #pad #throwBtn{grid-column:3;grid-row:1;background:#7a2c10cc}
   @media (pointer:fine){ #pad{display:none !important} }
+  #fear{position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;transition:opacity .25s;
+    background:radial-gradient(ellipse at center,transparent 35%,#4a0000 100%)}
   #hurt{position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;
     background:radial-gradient(ellipse at center,transparent 40%,#b0000099 100%)}
   #hurt.on{animation:fl .5s}
@@ -156,15 +158,16 @@
   <div id="shade"></div><div id="grain"></div><div id="flick"></div>
 </div>
 
-<div id="flash"></div><div id="hurt"></div>
+<div id="flash"></div><div id="hurt"></div><div id="fear"></div>
 <div id="cross" class="hidden"></div>
 <div id="radar" class="hidden"><span id="rArrow">▲</span><small>괴물 <b id="rDist"></b></small></div>
-<div id="hint" class="hidden">화면을 클릭하면 조준 시작 · WASD 이동 · 마우스로 둘러보기 · 클릭 발사 · G 수류탄 · 1~4 수류탄 고르기 · B 상점</div>
+<div id="hint" class="hidden">화면을 클릭하면 조준 시작 · WASD 이동 · 마우스로 둘러보기 · 왼쪽 클릭 발사 · F 변화구 · C 커브 · 오른쪽 클릭 또는 G 수류탄 · 휠 또는 1~4 수류탄 고르기 · B 상점</div>
 <div id="inv" class="hidden"></div>
 <div id="pad" class="hidden">
   <button type="button" data-k="ArrowLeft">◀</button><button type="button" data-k="ArrowUp">▲</button>
   <button type="button" data-k="ArrowDown">▼</button><button type="button" data-k="ArrowRight">▶</button>
   <button type="button" id="throwBtn">💣</button>
+  <button type="button" id="sliderBtn">⚾변</button><button type="button" id="curveBtn">⚾커</button>
 </div>
 <div id="shop" class="screen hidden">
   <div class="panel">
@@ -187,7 +190,7 @@
   <button id="quit" type="button">나가기</button>
 </div>
 <div id="msg" class="hidden"></div>
-<div id="mhp" class="hidden">괴물 체력<div class="b"><i></i></div></div>
+<div id="mhp" class="hidden"><span id="mhpText">괴물 체력</span><div class="b"><i></i></div></div>
 
 <div id="quiz" class="hidden"><div class="card" id="card"></div></div>
 
@@ -305,8 +308,8 @@ function makeR3(hooks){
   const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x3a3214);
-  scene.fog = new THREE.Fog(0x5e5320, 4, 38);
+  scene.background = new THREE.Color(0x0e0c06);
+  scene.fog = new THREE.Fog(0x15120a, 2, 22);
   const cam = new THREE.PerspectiveCamera(70, 1, 0.03, 100);
   cam.rotation.order = 'YXZ';
   scene.add(cam);
@@ -346,31 +349,42 @@ function makeR3(hooks){
     if(solid){ m.updateMatrixWorld(); solids.push(new THREE.Box3().setFromObject(m)); }
     return m;
   }
-  const H = 3, L = 70;
-  const floor = add(new THREE.PlaneGeometry(30, L), new THREE.MeshLambertMaterial({map:rep(carpetT,15,35)}), 0,0,-L/2+5);
+  // 넓은 백룸: 90m × 90m 안에 벽 조각과 기둥이 미로처럼 흩어져 있음
+  const H = 3, SIZE = 160, CELL = 6, HALF = SIZE/2;
+  const floor = add(new THREE.PlaneGeometry(SIZE, SIZE), new THREE.MeshLambertMaterial({map:rep(carpetT,SIZE/2,SIZE/2)}), 0,0,0);
   floor.rotation.x = -Math.PI/2;
-  const ceil = add(new THREE.PlaneGeometry(30, L), new THREE.MeshLambertMaterial({map:rep(ceilT,15,35)}), 0,H,-L/2+5);
+  const ceil = add(new THREE.PlaneGeometry(SIZE, SIZE), new THREE.MeshLambertMaterial({map:rep(ceilT,SIZE/2,SIZE/2)}), 0,H,0);
   ceil.rotation.x = Math.PI/2;
   const wallMat = (len) => new THREE.MeshLambertMaterial({map:rep(wallT, len/1.5, 2)});
-  for(let z=5; z>-L+5; z-=6){
-    add(new THREE.BoxGeometry(.3,H,4), wallMat(4), -2.5, H/2, z-2, true);
-    add(new THREE.BoxGeometry(.3,H,4), wallMat(4),  2.5, H/2, z-5, true);
+  [[0,-HALF,SIZE,.3],[0,HALF,SIZE,.3],[-HALF,0,.3,SIZE],[HALF,0,.3,SIZE]]
+    .forEach(([x,z,w,d]) => add(new THREE.BoxGeometry(w,H,d), wallMat(SIZE), x,H/2,z, true));
+  let seed = 20261216; const rnd = () => (seed = seed*16807 % 2147483647) / 2147483647;
+  const segMat = wallMat(CELL), pilMat = wallMat(.8);
+  const segX = new THREE.BoxGeometry(CELL,H,.3), segZ = new THREE.BoxGeometry(.3,H,CELL), pil = new THREE.BoxGeometry(.8,H,.8);
+  for(let gx=-HALF+CELL; gx<HALF; gx+=CELL){
+    for(let gz=-HALF+CELL; gz<HALF; gz+=CELL){
+      const start = Math.abs(gx) < 9 && Math.abs(gz) < 9;     // 처음 서 있는 곳 근처는 비워 둠
+      if(!start && rnd() < .33) add(segX, segMat, gx+CELL/2, H/2, gz, true);
+      if(!start && rnd() < .33) add(segZ, segMat, gx, H/2, gz+CELL/2, true);
+      if(!start && rnd() < .15) add(pil, pilMat, gx+CELL/2, H/2, gz+CELL/2, true);
+    }
   }
-  add(new THREE.BoxGeometry(.3,H,L), wallMat(L), -10, H/2, -L/2+5, true);
-  add(new THREE.BoxGeometry(.3,H,L), wallMat(L),  10, H/2, -L/2+5, true);
-  add(new THREE.BoxGeometry(20,H,.3), wallMat(20), 0, H/2, -L+5, true);
-  add(new THREE.BoxGeometry(20,H,.3), wallMat(20), 0, H/2, 5, true);
-  for(let i=0;i<14;i++){
-    const s = i%2 ? 1 : -1;
-    add(new THREE.BoxGeometry(.8,H,.8), wallMat(.8), s*(4.5+Math.random()*4), H/2, 2-Math.random()*(L-10), true);
+  // 천장 형광등 (몇 개는 꺼져 있음)
+  const lampMat = new THREE.MeshBasicMaterial({color:0xb8b290});
+  const lampGeo = new THREE.PlaneGeometry(1.2,.5); lampGeo.rotateX(Math.PI/2);
+  const lampPos = [];
+  for(let x=-HALF+CELL/2; x<HALF; x+=CELL) for(let z=-HALF+CELL/2; z<HALF; z+=CELL) if(rnd() < .75) lampPos.push([x,z]);
+  const lampsMesh = new THREE.InstancedMesh(lampGeo, lampMat, lampPos.length), mtx = new THREE.Matrix4();
+  lampPos.forEach(([x,z],i) => { mtx.makeTranslation(x, H-.01, z); lampsMesh.setMatrixAt(i, mtx); });
+  scene.add(lampsMesh);
+  scene.add(new THREE.HemisphereLight(0xfff6cc, 0x3a3010, .3));
+  // 불빛 4개가 내 주변 가장 가까운 형광등 자리로 따라다님
+  const lights = [0,1,2,3].map(() => { const l = new THREE.PointLight(0xfff1b0, .55, 10); scene.add(l); return l; });
+  function placeLights(){
+    const near = lampPos.map(p => [p, (p[0]-P.x)**2 + (p[1]-P.z)**2]).sort((a,b) => a[1]-b[1]);
+    lights.forEach((l,i) => l.position.set(near[i][0][0], H-.3, near[i][0][1]));
   }
-  const lampMat = new THREE.MeshBasicMaterial({color:0xfffbe0});
-  for(let z=2; z>-L+5; z-=4){
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(1.2,.5), lampMat); p.rotation.x = Math.PI/2; p.position.set(0,H-.01,z); scene.add(p);
-    [-6.5,6.5].forEach(x=>{ const q = p.clone(); q.position.x = x; scene.add(q); });
-  }
-  scene.add(new THREE.HemisphereLight(0xfff6cc, 0x6b5a20, .85));
-  const lights = [0,-8,-16,-24].map(z => { const l = new THREE.PointLight(0xfff1b0, .9, 14); l.position.set(0,H-.3,z); scene.add(l); return l; });
+  placeLights();
   const boomLight = new THREE.PointLight(0xffc070, 0, 12); scene.add(boomLight);
 
   // ───── 내 총 (화면 오른쪽 아래에 붙어 다님) ─────
@@ -400,58 +414,177 @@ function makeR3(hooks){
   gun.add(new THREE.PointLight(0xfff3c4, .35, 1.2));   // 총이 어둡지 않게 살짝 비춤
   cam.add(gun);
 
-  // ───── 괴물 3종 ─────
+  // ───── 괴물 3종 (늘어진 자 · 떠다니는 얼굴 · 기는 것) ─────
   const dark = c => new THREE.MeshLambertMaterial({color:c, transparent:true});
   const glow = c => new THREE.MeshBasicMaterial({color:c, transparent:true});
   function part3(g, geo, mat, x, y, z){ const m = new THREE.Mesh(geo, mat); m.position.set(x,y,z); g.add(m); return m; }
+  // 두 점 사이에 원기둥(뼈)을 놓는 도우미
+  const UP = new THREE.Vector3(0,1,0);
+  function bone(g, a, b, r1, r2, mat){
+    const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), dir = B.clone().sub(A), len = dir.length();
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(r2, r1, len, 7), mat);
+    m.position.copy(A).addScaledVector(dir, .5); m.quaternion.setFromUnitVectors(UP, dir.normalize());
+    g.add(m); return m;
+  }
+  function fangs(g, n, x1, x2, y, z, size, mat, down){
+    for(let i=0;i<n;i++){
+      const c = part3(g, new THREE.ConeGeometry(size*.32, size, 4), mat, x1 + (x2-x1)*i/(n-1), y, z);
+      if(down) c.rotation.z = Math.PI;
+    }
+  }
   const BUILD = [
-    () => { // 길쭉한 그림자
-      const g = new THREE.Group(), b = dark(0x0c0a05), w = glow(0xffffff);
-      part3(g, new THREE.CylinderGeometry(.22,.32,1.5,10), b, 0,1.75,0);
-      part3(g, new THREE.SphereGeometry(.3,14,12), b, 0,2.75,0);
-      [-1,1].forEach(s=>{
-        part3(g, new THREE.CylinderGeometry(.06,.04,2.1,6), b, s*.4,1.55,0).rotation.z = s*.12;
-        part3(g, new THREE.CylinderGeometry(.09,.06,1.1,6), b, s*.13,.55,0);
-        part3(g, new THREE.SphereGeometry(.06,8,8), w, s*.11,2.8,.26);
+    () => { // 늘어진 자: 천장에 닿을 듯 크고, 고개가 꺾여 있고, 갈고리 손이 바닥까지 늘어짐
+      const g = new THREE.Group(), skin = dark(0x9c9382), hole = glow(0x000000), dot = glow(0xffffff), gum = glow(0x5a0000), tooth = glow(0xf2ecd8);
+      part3(g, new THREE.CylinderGeometry(.15,.22,1.5,8), skin, 0,1.55,0);           // 앙상한 몸통
+      for(let i=0;i<4;i++) part3(g, new THREE.TorusGeometry(.17,.018,5,12), skin, 0,1.45+i*.18,0).rotation.x = Math.PI/2; // 갈비뼈
+      bone(g, [0,2.3,0], [0,2.5,0], .06, .05, skin);                                    // 목
+      const head = new THREE.Group(); head.position.set(0,2.5,0); g.add(head);
+      part3(head, new THREE.SphereGeometry(.25,14,12), skin, 0,.14,0).scale.set(.8,1.4,.9);
+      [-1,1].forEach(s => {
+        part3(head, new THREE.SphereGeometry(.075,10,8), hole, s*.09,.22,.17).scale.set(1,1.5,.5);
+        part3(head, new THREE.SphereGeometry(.016,6,6), dot, s*.09,.2,.215);
       });
-      part3(g, new THREE.TorusGeometry(.12,.015,6,16,Math.PI), w, 0,2.66,.27).rotation.z = Math.PI;
+      part3(head, new THREE.BoxGeometry(.26,.17,.06), gum, 0,-.08,.17);                // 벌어진 입
+      fangs(head, 7, -.11, .11, -.015, .2, .07, tooth, true);
+      fangs(head, 7, -.11, .11, -.145, .2, .06, tooth, false);
+      const arms = [-1,1].map(s => {
+        const a = new THREE.Group(); a.position.set(s*.2,2.15,0); g.add(a);
+        bone(a, [0,0,0], [s*.12,-1.0,.05], .045, .035, skin);
+        bone(a, [s*.12,-1.0,.05], [s*.08,-1.95,.18], .035, .028, skin);
+        for(let f=-1; f<=1; f++) bone(a, [s*.08,-1.95,.18], [s*.08+f*.06,-2.12,.3], .014, .004, tooth); // 갈고리 손가락
+        return a;
+      });
+      [-1,1].forEach(s => bone(g, [s*.1,.85,0], [s*.13,0,0], .06, .04, skin));
+      g.userData.speed = 1;
+      g.userData.anim = (t, m) => {
+        head.rotation.z = .55 + Math.sin(t*1.3+m.ph)*.12 + (Math.random() < .04 ? (Math.random()-.5)*.9 : 0); // 꺾인 고개 + 경련
+        arms[0].rotation.x = Math.sin(t*3+m.ph)*.3; arms[1].rotation.x = -Math.sin(t*3+m.ph)*.3;
+        g.position.y = Math.abs(Math.sin(t*3+m.ph))*.05;
+      };
       return g;
     },
-    () => { // 웃는 얼굴
-      const g = new THREE.Group(), b = dark(0x070604), w = glow(0xfffde8);
-      part3(g, new THREE.SphereGeometry(1,20,16), b, 0,1.5,0);
-      [-1,1].forEach(s=> part3(g, new THREE.SphereGeometry(.14,12,10), w, s*.35,1.8,.9).scale.set(1,1.4,.5));
-      part3(g, new THREE.TorusGeometry(.5,.07,8,24,Math.PI), w, 0,1.4,.86).rotation.z = Math.PI;
+    () => { // 떠다니는 얼굴: 창백한 큰 얼굴, 까만 눈구멍 속 빨간 눈, 귀까지 찢어진 웃음
+      const g = new THREE.Group(), pale = dark(0xe6dfcc), hole = glow(0x000000), red = glow(0xff1a00), tooth = glow(0xfffff0), smoke = dark(0x050403);
+      const face = new THREE.Group(); face.position.set(0,1.8,0); g.add(face);
+      part3(face, new THREE.SphereGeometry(.75,24,18), pale, 0,0,0).scale.set(1,1.15,.7);
+      [-1,1].forEach(s => {
+        part3(face, new THREE.SphereGeometry(.16,12,10), hole, s*.27,.26,.44).scale.set(1,1.35,.35);
+        part3(face, new THREE.SphereGeometry(.035,8,8), red, s*.27,.22,.5);
+      });
+      part3(face, new THREE.TorusGeometry(.46,.1,8,32,Math.PI), hole, 0,-.12,.4).rotation.z = Math.PI; // 찢어진 웃음
+      for(let i=0;i<15;i++){
+        const a = Math.PI + .18 + (Math.PI-.36)*i/14;
+        const c = part3(face, new THREE.ConeGeometry(.032,.11,4), tooth, Math.cos(a)*.46, -.12+Math.sin(a)*.46+.05, .5);
+        c.rotation.z = Math.PI;
+      }
+      const tail = part3(g, new THREE.ConeGeometry(.55,1.5,10,1,true), smoke, 0,.85,0); tail.rotation.z = Math.PI; // 연기 같은 몸
+      g.userData.speed = 1.25;
+      g.userData.anim = (t, m) => {
+        face.position.y = 1.8 + Math.sin(t*1.1+m.ph)*.15;
+        face.rotation.z = Math.sin(t*.7+m.ph)*.12;
+        face.rotation.y = Math.random() < .05 ? (Math.random()-.5)*.6 : face.rotation.y*.9; // 홱 돌아보는 경련
+        tail.rotation.y += .03;
+      };
       return g;
     },
-    () => { // 팔 긴 덩어리
-      const g = new THREE.Group(), b = dark(0x241a0a), r = glow(0xff2a1a);
-      part3(g, new THREE.SphereGeometry(1,18,14), b, 0,1.3,0).scale.set(.85,1.2,.75);
-      [-1,1].forEach(s=>{
-        part3(g, new THREE.CylinderGeometry(.1,.07,2.2,8), b, s*1.05,.9,0).rotation.z = s*.45;
-        part3(g, new THREE.SphereGeometry(.1,10,8), r, s*.25,1.75,.72);
-      });
-      part3(g, new THREE.SphereGeometry(.08,10,8), r, 0,1.45,.78);
+    () => { // 기는 것: 낮게 엎드려 다리 여섯 개로 빠르게 기어 오는 까만 덩어리, 빨간 눈 여섯 개
+      const g = new THREE.Group(), b = dark(0x120e09), red = glow(0xff2200), tooth = glow(0xd8d0b0);
+      part3(g, new THREE.SphereGeometry(.55,16,12), b, 0,.6,0).scale.set(1,.55,1.4);
+      const head = new THREE.Group(); head.position.set(0,.62,.78); g.add(head);
+      part3(head, new THREE.SphereGeometry(.32,12,10), b, 0,0,0);
+      [[-.13,.1],[0,.13],[.13,.1],[-.09,-.02],[.09,-.02],[0,.02]].forEach(([x,y]) => part3(head, new THREE.SphereGeometry(.035,8,8), red, x,y,.29));
+      [-1,1].forEach(s => { const f = part3(head, new THREE.ConeGeometry(.03,.2,5), tooth, s*.08,-.2,.22); f.rotation.x = Math.PI*.85; });
+      const legs = [];
+      [-1,1].forEach(s => [-.5,0,.5].forEach(zo => {
+        const lg = new THREE.Group(); lg.position.set(s*.4,.62,zo); g.add(lg);
+        bone(lg, [0,0,0], [s*.6,.45,zo*.3], .045, .035, b);
+        bone(lg, [s*.6,.45,zo*.3], [s*1.05,-.62,zo*.5], .035, .012, b);
+        legs.push(lg);
+      }));
+      g.userData.speed = 1.6;
+      g.userData.anim = (t, m) => {
+        legs.forEach((lg,i) => { lg.rotation.x = Math.sin(t*14 + i*1.7 + m.ph)*.28; });
+        g.position.y = Math.abs(Math.sin(t*14+m.ph))*.04;
+        head.rotation.z = Math.random() < .05 ? (Math.random()-.5)*.7 : head.rotation.z*.85;
+      };
       return g;
     },
   ];
 
   const clock = new THREE.Clock();
-  let mon = null, inner = null, mats = [], dying = 0, hitUntil = 0, frozenUntil = 0, nextTouch = 0, speed = 1.3, holes = [];
-  function hide(){ if(mon){ scene.remove(mon); mon = null; } $('radar').classList.add('hidden'); }
-  function spawn(i){
-    hide(); holes.forEach(h=>scene.remove(h)); holes = [];
-    mon = new THREE.Group(); inner = BUILD[i % BUILD.length](); mon.add(inner); mats = [];
-    inner.traverse(o => { if(o.material){ o.material = o.material.clone(); mats.push(o.material); } });
-    let pos = null;
-    for(let k=0;k<40 && !pos;k++){
-      const x = -8 + Math.random()*16, z = 3 - Math.random()*60, d = Math.hypot(x-P.x, z-P.z);
-      if(d > 12 && d < 22) pos = {x, z};
+  // 괴물 여러 마리: 한 마리마다 체력 · 맞은 시간 · 얼어 있는 시간을 따로 가진다
+  let mons = [], nextTouch = 0, speed = 1.5, holes = [], maxHp = 1;
+  const living = () => mons.filter(m => !m.dying);
+
+  // ───── 괴물 길찾기: 맵을 1m 칸으로 나누고, 내 자리에서부터 "몇 칸 떨어졌는지"를 퍼뜨린다.
+  // 괴물은 숫자가 더 작은 옆 칸으로만 걸어가서 벽을 돌아 나에게 온다.
+  const GN = SIZE;
+  const cellOf = (x, z) => { const i = Math.floor(x + HALF), j = Math.floor(z + HALF); return (i<0 || j<0 || i>=GN || j>=GN) ? -1 : j*GN + i; };
+  let occ = null, lastPC = -2, lastFlow = -9;
+  const dist = new Int32Array(GN*GN), queue = new Int32Array(GN*GN);
+  function buildOcc(){                     // 벽 · 기둥이 있는 칸 표시
+    occ = new Uint8Array(GN*GN);
+    for(const b of solids){
+      const i0 = Math.max(0, Math.floor(b.min.x - .45 + HALF)), i1 = Math.min(GN-1, Math.floor(b.max.x + .45 + HALF));
+      const j0 = Math.max(0, Math.floor(b.min.z - .45 + HALF)), j1 = Math.min(GN-1, Math.floor(b.max.z + .45 + HALF));
+      for(let j=j0; j<=j1; j++) for(let i=i0; i<=i1; i++) occ[j*GN+i] = 1;
     }
-    if(!pos) pos = {x:0, z:Math.max(-60, P.z-15)};
-    mon.position.set(pos.x, 0, pos.z); scene.add(mon);
-    dying = 0; frozenUntil = 0; nextTouch = 0; speed = 1.2 + Math.min(i, 10)*.05;
-    $('radar').classList.remove('hidden');
+  }
+  function flow(){
+    if(!occ) buildOcc();
+    dist.fill(-1);
+    const s = cellOf(P.x, P.z); if(s < 0) return;
+    let h = 0, t = 0; dist[s] = 0; queue[t++] = s;
+    while(h < t){
+      const c = queue[h++], i = c % GN, j = (c / GN) | 0, nd = dist[c] + 1;
+      if(i > 0    && !occ[c-1]  && dist[c-1]  < 0){ dist[c-1]  = nd; queue[t++] = c-1; }
+      if(i < GN-1 && !occ[c+1]  && dist[c+1]  < 0){ dist[c+1]  = nd; queue[t++] = c+1; }
+      if(j > 0    && !occ[c-GN] && dist[c-GN] < 0){ dist[c-GN] = nd; queue[t++] = c-GN; }
+      if(j < GN-1 && !occ[c+GN] && dist[c+GN] < 0){ dist[c+GN] = nd; queue[t++] = c+GN; }
+    }
+  }
+  const DIRS = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+  function steer(g){                        // 괴물이 다음에 갈 칸의 가운데
+    const c = cellOf(g.position.x, g.position.z);
+    if(c < 0 || dist[c] < 0 || dist[c] <= 1) return {x:P.x, z:P.z};
+    const i = c % GN, j = (c / GN) | 0; let best = null, bd = dist[c];
+    for(const [di,dj] of DIRS){
+      const ni = i+di, nj = j+dj; if(ni<0 || nj<0 || ni>=GN || nj>=GN) continue;
+      const n = nj*GN + ni;
+      if(occ[n] || dist[n] < 0) continue;
+      if(di && dj && (occ[j*GN+ni] || occ[nj*GN+i])) continue;   // 벽 모서리를 대각선으로 뚫지 않게
+      if(dist[n] < bd){ bd = dist[n]; best = [ni, nj]; }
+    }
+    return best ? {x:best[0]-HALF+.5, z:best[1]-HALF+.5} : {x:P.x, z:P.z};
+  }
+  function report(){ const L = living(); hooks.onMonsters(L.length, mons.length, L.reduce((a,m)=>a+m.hp,0), mons.length*maxHp); }
+  function hide(){ mons.forEach(m => scene.remove(m.g)); mons = []; $('radar').classList.add('hidden'); }
+  function spawn(i, count, hp){
+    hide(); holes.forEach(h=>scene.remove(h)); holes = [];
+    maxHp = hp; nextTouch = 0; speed = 1.5 + Math.min(i, 10)*.06;
+    flow(); lastPC = cellOf(P.x, P.z);      // 길 거리 먼저 계산해 두기 (나에게 올 수 있는 곳에만 괴물을 놓으려고)
+    for(let c=0; c<count; c++){
+      const g = new THREE.Group(), inner = BUILD[(i+c) % BUILD.length](), mats = [];
+      g.add(inner);
+      inner.traverse(o => { if(o.material){ o.material = o.material.clone(); mats.push(o.material); } });
+      let pos = null;
+      for(let k=0; k<60 && !pos; k++){
+        const x = (Math.random()-.5)*(SIZE-4), z = (Math.random()-.5)*(SIZE-4), d = Math.hypot(x-P.x, z-P.z);
+        const pd = dist[cellOf(x, z)];         // 길로 걸어서 12~45칸 떨어진, 나에게 올 수 있는 곳
+        if(d > 10 && pd > 12 && pd < 45 && !blocked(x, z, .8) && mons.every(m => Math.hypot(m.g.position.x-x, m.g.position.z-z) > 3)) pos = {x, z};
+      }
+      if(!pos) pos = {x:P.x+(c-1)*2, z:Math.max(-HALF+2, P.z-14-c*3)};
+      g.position.set(pos.x, 0, pos.z); scene.add(g);
+      mons.push({g, inner, mats, hp, dying:0, hitUntil:0, frozenUntil:0, ph:Math.random()*6});
+    }
+    $('radar').classList.remove('hidden'); report();
+  }
+  function hurt(m, n){
+    if(m.dying) return;
+    m.hp = Math.max(0, m.hp-n); m.hitUntil = clock.getElapsedTime() + .15;
+    if(m.hp <= 0) m.dying = clock.getElapsedTime() || .001;
+    report();
+    if(m.dying) hooks.onKill(living().length);
   }
 
   // 총 쏘기: 화면 좌표(cx, cy)로 광선을 쏴서 괴물에 맞았는지 확인
@@ -462,7 +595,12 @@ function makeR3(hooks){
     const r = canvas.getBoundingClientRect();
     ndc.set((cx-r.left)/r.width*2-1, -(cy-r.top)/r.height*2+1);
     ray.setFromCamera(ndc, cam);
-    if(mon && !dying && ray.intersectObject(mon, true).length){ hitUntil = clock.getElapsedTime() + .15; return true; }
+    const hitMon = ray.intersectObjects(living().map(m => m.g), true)[0];
+    if(hitMon){
+      let o = hitMon.object; while(o.parent && !mons.some(m => m.g === o)) o = o.parent;
+      const m = mons.find(m => m.g === o); if(m) hurt(m, 1);
+      return true;
+    }
     const h = ray.intersectObjects(env, false)[0];
     if(h && h.face){
       const n = h.face.normal.clone().transformDirection(h.object.matrixWorld);
@@ -485,8 +623,66 @@ function makeR3(hooks){
     scene.add(m);
     nades.push({m, type, born:clock.getElapsedTime(), v: dir.multiplyScalar(11).add(new THREE.Vector3(0,3,0))});
   }
+  // ───── 야구공: 변화구(옆으로 휘며 괴물 쪽으로 꺾임) · 커브(높이 떴다가 괴물 위로 뚝 떨어짐) ─────
+  const balls = [];
+  const ballGeo = new THREE.SphereGeometry(.08, 14, 10), ballMat = new THREE.MeshPhongMaterial({color:0xf4f1e8, shininess:40});
+  const seamGeo = new THREE.TorusGeometry(.081, .007, 4, 20), seamMat = new THREE.MeshBasicMaterial({color:0xd0201a});
+  let nextBall = 0;
+  function nearestMon(){
+    let best = null, bd = 1e9;
+    living().forEach(m => { const d = Math.hypot(m.g.position.x-P.x, m.g.position.z-P.z); if(d < bd){ bd = d; best = m; } });
+    return best;
+  }
+  function throwBall(kind){
+    const t = clock.getElapsedTime(); if(t < nextBall) return false;
+    nextBall = t + .6;
+    const dir = new THREE.Vector3(); cam.getWorldDirection(dir);
+    const g = new THREE.Group(); g.add(new THREE.Mesh(ballGeo, ballMat));
+    const s1 = new THREE.Mesh(seamGeo, seamMat); g.add(s1); const s2 = s1.clone(); s2.rotation.y = Math.PI/2; g.add(s2);
+    g.position.copy(cam.position).addScaledVector(dir, .5); g.position.y -= .1;
+    const side = new THREE.Vector3(-dir.z, 0, dir.x).normalize();     // 오른쪽 방향
+    const v = kind === 'curve'
+      ? dir.clone().multiplyScalar(11).add(new THREE.Vector3(0, 3.2, 0)).addScaledVector(side, -2)  // 살짝 위로 (천장이 3m 라서)
+      : dir.clone().multiplyScalar(15).addScaledVector(side, 3);                                     // 빠르게, 바깥으로 살짝
+    scene.add(g);
+    recoil = .5;
+    balls.push({g, v, kind, born:t, target:nearestMon()});
+    return true;
+  }
+  function updateBalls(t, dt){
+    for(let i=balls.length-1; i>=0; i--){
+      const b = balls[i], p = b.g.position;
+      if(b.target && b.target.dying) b.target = nearestMon();
+      if(b.target){
+        const tp = b.target.g.position, aimY = b.kind === 'curve' ? 1.6 : 1.3;
+        const to = new THREE.Vector3(tp.x - p.x, aimY - p.y, tp.z - p.z);
+        const hd = Math.hypot(to.x, to.z);
+        if(b.kind === 'curve'){
+          // 옆으로는 괴물 쪽으로 크게 휘고, 괴물 가까이 오면 뚝 떨어짐
+          const flat = new THREE.Vector3(to.x, 0, to.z).normalize();
+          const hv = new THREE.Vector3(b.v.x, 0, b.v.z), sp = Math.max(hv.length(), 9);
+          hv.lerp(flat.multiplyScalar(sp), Math.min(1, 3.5*dt)); b.v.x = hv.x; b.v.z = hv.z;
+          b.v.y -= (hd < 3 ? 22 : 7)*dt;
+        } else {
+          // 진행 방향에 수직인 쪽으로만 꺾어서 휘는 모양을 만듦
+          const vn = b.v.clone().normalize(), dn = to.clone().normalize(), lat = dn.sub(vn.clone().multiplyScalar(dn.dot(vn)));
+          b.v.addScaledVector(lat, (hd < 5 ? 90 : 50)*dt); b.v.setLength(15);   // 가까워질수록 더 세게 꺾임
+        }
+      } else b.v.y -= (b.kind === 'curve' ? 12 : 4)*dt;
+      p.addScaledVector(b.v, dt);
+      if(p.y >= H-.1){ p.y = H-.1; b.v.y = -Math.abs(b.v.y)*.4; }     // 천장에 맞으면 튕김
+      b.g.rotation.x += dt*30; b.g.rotation.z += dt*(b.kind === 'curve' ? 25 : -25);   // 공 회전
+      const hit = living().find(m => p.y < 2.9 && Math.hypot(m.g.position.x-p.x, m.g.position.z-p.z) < 1.1);
+      if(hit){
+        hurt(hit, b.kind === 'curve' ? 3 : 2); hooks.onBallHit(b.kind);
+        scene.remove(b.g); balls.splice(i,1); continue;
+      }
+      if(p.y <= .08 || blocked(p.x, p.z, 0) || t - b.born > 3){ scene.remove(b.g); balls.splice(i,1); }
+    }
+  }
+
   function boom(pos, type){
-    const RAD = 3.5, t0 = clock.getElapsedTime();
+    const RAD = 4.5, t0 = clock.getElapsedTime();
     const life = type==='fire' ? 3 : type==='hole' ? 1.4 : .6;
     const s = new THREE.Mesh(new THREE.SphereGeometry(1,20,14),
       new THREE.MeshBasicMaterial({color:BOOMCOL[type], transparent:true, opacity:.8, depthWrite:false}));
@@ -499,7 +695,7 @@ function makeR3(hooks){
       boomLight.intensity = 5*(1-k);
     }, end(){ scene.remove(s); boomLight.intensity = 0; }});
     hooks.onBoom(type);
-    if(mon && !dying && Math.hypot(mon.position.x-pos.x, mon.position.z-pos.z) < RAD) hooks.onNadeHit(type);
+    living().forEach(m => { if(Math.hypot(m.g.position.x-pos.x, m.g.position.z-pos.z) < RAD) hooks.onNadeHit(type, m); });
   }
 
   // ───── 조작: WASD 이동, 마우스(조준 모드)로 둘러보기, ←→ 돌기 ─────
@@ -545,39 +741,64 @@ function makeR3(hooks){
     gun.rotation.x = recoil*.35;
     flashM.visible = t < flashT; gunLight.intensity = t < flashT ? 2.5 : 0;
 
-    lights[1].intensity = Math.random() < .025 ? .05 : .9;
-    lampMat.color.setHex(Math.random() < .01 ? 0x8a8670 : 0xfffbe0);
+    lights.forEach((l,i) => { if(i !== 0) l.intensity = Math.random() < .03 ? .02 : .55; });
+    lampMat.color.setHex(Math.random() < .03 ? 0x3a382c : 0xb8b290);
 
-    if(mon){
-      const dx = P.x-mon.position.x, dz = P.z-mon.position.z, d = Math.hypot(dx,dz);
-      if(!dying){
-        const frozen = t < frozenUntil;
+    let near = null;
+    if(run && mons.length){                 // 내가 다른 칸으로 옮기거나 1초가 지나면 길 다시 계산
+      const pc = cellOf(P.x, P.z);
+      if(pc !== lastPC || t - lastFlow > 1){ lastPC = pc; lastFlow = t; flow(); }
+    }
+    for(const m of mons){
+      if(m.removed) continue;
+      const g = m.g, dx = P.x-g.position.x, dz = P.z-g.position.z, d = Math.hypot(dx,dz);
+      if(!m.dying){
+        const frozen = t < m.frozenUntil;
         if(run && !frozen && d > 1.1){
-          const step = Math.min(d-1.1, speed*dt);
-          mon.position.x += dx/d*step; mon.position.z += dz/d*step;
+          const burst = d < 7 ? 1.8 : 1;                          // 가까워지면 갑자기 돌진
+          const step = Math.min(d-1.1, speed*(m.inner.userData.speed||1)*burst*dt);
+          const tg = steer(g), tx = tg.x-g.position.x, tz = tg.z-g.position.z, tl = Math.hypot(tx,tz) || 1;
+          const nx = g.position.x + tx/tl*step, nz = g.position.z + tz/tl*step;
+          if(!blocked(nx, g.position.z, .4)) g.position.x = nx;      // 벽에 막히면 그 방향으로는 못 감
+          if(!blocked(g.position.x, nz, .4)) g.position.z = nz;
         }
-        mon.rotation.y = Math.atan2(dx, dz);
-        if(!frozen){ inner.rotation.z = Math.sin(t*2.2)*.06; inner.position.y = Math.abs(Math.sin(t*4.4))*.06; }
-        const hit = t < hitUntil;
-        mats.forEach(m => m.emissive && m.emissive.setRGB(hit?.9:frozen?.25:0, hit?.1:frozen?.45:0, hit?.05:frozen?.8:0));
+        // 괴물끼리 겹치지 않게 살짝 밀어내기
+        for(const o of mons){
+          if(o === m || o.dying || o.removed) continue;
+          const ox = g.position.x-o.g.position.x, oz = g.position.z-o.g.position.z, od = Math.hypot(ox,oz);
+          if(od > .01 && od < 1.6){
+            const px = g.position.x + ox/od*(1.6-od)*.5, pz = g.position.z + oz/od*(1.6-od)*.5;
+            if(!blocked(px, pz, .4)){ g.position.x = px; g.position.z = pz; }
+          }
+        }
+        g.rotation.y = Math.atan2(dx, dz);
+        if(!frozen && m.inner.userData.anim) m.inner.userData.anim(t, m);
+        const hit = t < m.hitUntil;
+        m.mats.forEach(q => q.emissive && q.emissive.setRGB(hit?.9:frozen?.25:0, hit?.1:frozen?.45:0, hit?.05:frozen?.8:0));
         if(run && d < 1.4 && t > nextTouch){ nextTouch = t + 1.2; hooks.onTouch(); }
-        // 괴물 방향 표시
-        const rel = Math.atan2(-dx, -dz) - Math.atan2(-Math.sin(P.yaw), -Math.cos(P.yaw));
-        radarA.style.transform = `rotate(${-rel*180/Math.PI}deg)`;
-        radarD.textContent = `${d.toFixed(0)}m`;
+        if(!near || d < near.d) near = {dx, dz, d};
       } else {
-        const k = Math.min(1, (t-dying)/1);
-        inner.rotation.x = -k*Math.PI/2*.9; inner.position.y = -k*.3;
-        mats.forEach(m => { m.opacity = 1-k; if(m.emissive) m.emissive.setRGB((1-k)*.6,0,0); });
-        if(k >= 1) hide();
+        const k = Math.min(1, (t-m.dying)/1);
+        m.inner.rotation.x = -k*Math.PI/2*.9; m.inner.position.y = -k*.3;
+        m.mats.forEach(q => { q.opacity = 1-k; if(q.emissive) q.emissive.setRGB((1-k)*.6,0,0); });
+        if(k >= 1){ scene.remove(g); m.removed = true; }
       }
     }
+    // 가장 가까운 괴물 방향 표시
+    if(near){
+      const rel = Math.atan2(-near.dx, -near.dz) - Math.atan2(-Math.sin(P.yaw), -Math.cos(P.yaw));
+      radarA.style.transform = `rotate(${-rel*180/Math.PI}deg)`;
+      radarD.textContent = `${near.d.toFixed(0)}m · ${living().length}마리`;
+    } else $('radar').classList.add('hidden');
+    hooks.onNear(near && run ? near.d : 99);
+    if(t - (loop.lt||0) > .3){ loop.lt = t; placeLights(); }
 
+    if(!paused) updateBalls(t, dt);
     if(!paused){
       for(let i=nades.length-1; i>=0; i--){
         const n = nades[i]; n.v.y -= 15*dt; n.m.position.addScaledVector(n.v, dt);
         const p = n.m.position;
-        const nearMon = mon && !dying && p.y < 2.8 && Math.hypot(mon.position.x-p.x, mon.position.z-p.z) < .9;
+        const nearMon = p.y < 2.8 && living().some(m => Math.hypot(m.g.position.x-p.x, m.g.position.z-p.z) < .9);
         if(p.y <= .1 || p.y >= H-.1 || blocked(p.x, p.z, 0) || nearMon || t-n.born > 2.5){
           p.y = Math.max(.1, p.y);
           scene.remove(n.m); nades.splice(i,1); boom(p.clone(), n.type);
@@ -592,18 +813,29 @@ function makeR3(hooks){
   })();
 
   return {
-    spawn, hide, shoot, throwNade,
-    kill(){ dying = clock.getElapsedTime(); $('radar').classList.add('hidden'); },
-    freeze(sec){ frozenUntil = clock.getElapsedTime() + sec; },
+    spawn, hide, shoot, throwNade, hurt, throwBall,
+    isDead(m){ return !!m.dying; },
+    freeze(m, sec){ m.frozenUntil = clock.getElapsedTime() + sec; },
     setActive(v){ active = v; },
     setPaused(v){ paused = v; },
   };
 }
 let R3;
-try { R3 = makeR3({ onTouch, onNadeHit, onBoom }); }
+try { R3 = makeR3({ onTouch, onNadeHit, onBoom, onMonsters, onKill, onNear, onBallHit }); }
 catch(err){ // three.js 를 못 불러오면(인터넷 끊김 등) 화면 아무 곳이나 누르면 맞는 것으로
   console.warn(err);
-  R3 = { spawn(){}, hide(){}, shoot(){ return true; }, throwNade(t){ onNadeHit(t); }, kill(){}, freeze(){}, setActive(){}, setPaused(){} };
+  let ms = [], mx = 1;
+  const live = () => ms.filter(m => m.hp > 0);
+  const rep = () => onMonsters(live().length, ms.length, live().reduce((a,m)=>a+m.hp,0), ms.length*mx);
+  R3 = {
+    spawn(i, c, hp){ mx = hp; ms = Array.from({length:c}, () => ({hp})); rep(); },
+    hide(){ ms = []; },
+    hurt(m, n){ if(m.hp <= 0) return; m.hp = Math.max(0, m.hp-n); rep(); if(m.hp <= 0) onKill(live().length); },
+    shoot(){ const m = live()[0]; if(m) R3.hurt(m, 1); return !!m; },
+    throwNade(t){ live().forEach(m => onNadeHit(t, m)); },
+    throwBall(k){ const m = live()[0]; if(m){ R3.hurt(m, k === 'curve' ? 3 : 2); onBallHit(k); } return true; },
+    isDead(m){ return m.hp <= 0; }, freeze(){}, setActive(){}, setPaused(){},
+  };
 }
 
 /* ───── 소리 (WebAudio로 직접 만듦) ───── */
@@ -641,6 +873,11 @@ const sfx = {
   boom(){ noise(1.1,1.2,700); tone(70,.8,'sine',.5,30); },
   coin(){ tone(988,.08,'square',.12); setTimeout(()=>tone(1319,.2,'square',.12),80); },
   hurt(){ tone(160,.3,'sawtooth',.25,60); },
+  beat(f){ tone(58,.14,'sine',.25+f*.45); setTimeout(()=>tone(50,.16,'sine',.2+f*.4),150); },   // 심장 소리
+  scare(){ noise(.6,1.1,3500); tone(420,.5,'sawtooth',.35,90); tone(95,.7,'square',.25,40); },  // 깜짝 비명
+  growl(){ tone(70+Math.random()*30,1.2,'sawtooth',.16,38); noise(1,.25,300); },              // 낮은 으르렁
+  whoosh(){ noise(.35,.35,1800); tone(500,.25,'sine',.08,180); },                              // 공 던지는 소리
+  thud(){ tone(140,.12,'square',.3,60); noise(.15,.6,900); },                                  // 공 맞는 소리
 };
 $('sound').onclick = () => {
   soundOn = !soundOn; $('sound').textContent = soundOn ? '소리 켬' : '소리 끔';
@@ -676,14 +913,14 @@ function updateHud(){
 }
 
 /* ───── 돈 · 수류탄 · 상점 ───── */
-let money = 0, shopOpen = false, sel = 'frag';
+let money = 50, shopOpen = false, sel = 'frag';   // 처음에 50원과 파편 수류탄 2개로 시작
 const NADES = [
   {id:'flash', name:'섬광탄',       price:15, color:'#f4f4ff', desc:'펑! 괴물을 4초 동안 얼린다'},
-  {id:'frag',  name:'파편 수류탄',   price:30, color:'#6b7d34', desc:'괴물 체력 2칸 피해'},
-  {id:'fire',  name:'화염 수류탄',   price:45, color:'#ff5a1f', desc:'3초 동안 1초마다 1칸씩 태운다'},
+  {id:'frag',  name:'파편 수류탄',   price:30, color:'#6b7d34', desc:'터진 곳 근처 괴물 모두 체력 4칸 피해'},
+  {id:'fire',  name:'화염 수류탄',   price:45, color:'#ff5a1f', desc:'3초 동안 1초마다 2칸씩 태운다 (여러 마리)'},
   {id:'hole',  name:'블랙홀 수류탄', price:80, color:'#8a3cff', desc:'괴물을 한 번에 빨아들인다'},
 ];
-const inv = {flash:0, frag:0, fire:0, hole:0};
+const inv = {flash:1, frag:2, fire:0, hole:0};
 function earn(n, why){ money += n; sfx.coin(); updateHud(); say(`${why} +${n}원`, 1400); }
 
 function drawInv(){
@@ -728,43 +965,77 @@ function throwSel(){
   say(`${NADES.find(n=>n.id===sel).name} 던졌다!`, 900);
 }
 $('throwBtn').addEventListener('pointerdown', e => { e.stopPropagation(); audio(); throwSel(); });
+$('sliderBtn').addEventListener('pointerdown', e => { e.stopPropagation(); audio(); throwPitch('slider'); });
+$('curveBtn').addEventListener('pointerdown', e => { e.stopPropagation(); audio(); throwPitch('curve'); });
 document.querySelectorAll('#pad [data-k]').forEach(b => {
   const k = b.dataset.k;
   const on = v => e => { e.preventDefault(); e.stopPropagation(); dispatchEvent(new KeyboardEvent(v ? 'keydown' : 'keyup', {code:k})); };
   b.addEventListener('pointerdown', on(true)); b.addEventListener('pointerup', on(false)); b.addEventListener('pointerleave', on(false));
 });
 addEventListener('keydown', e => {
-  if($('hud').classList.contains('hidden')) return;
-  if(e.code==='KeyB'){ shopOpen ? closeShop() : openShop(); }
-  else if(e.code==='KeyG'){ audio(); throwSel(); }
-  else if(/^Digit[1-4]$/.test(e.code)){ sel = NADES[+e.code.slice(5)-1].id; drawInv(); }
+  if($('hud').classList.contains('hidden') || e.repeat) return;
+  const k = (e.key || '').toLowerCase();   // 한글 입력 상태(ㅠ, ㅎ)여도 되게
+  if(e.code==='KeyB' || k==='b' || k==='ㅠ'){ shopOpen ? closeShop() : openShop(); }
+  else if(e.code==='KeyG' || k==='g' || k==='ㅎ'){ audio(); throwSel(); }
+  else if(e.code==='KeyF' || k==='f' || k==='ㄹ'){ audio(); throwPitch('slider'); }   // 변화구
+  else if(e.code==='KeyC' || k==='c' || k==='ㅊ'){ audio(); throwPitch('curve'); }    // 커브
+  else if(/^Digit[1-4]$/.test(e.code) || /^[1-4]$/.test(k)){
+    sel = NADES[+(e.code.slice(5) || k) - 1].id; drawInv(); say(`${NADES.find(n=>n.id===sel).name} 선택 (${inv[sel]}개)`, 800);
+  }
 });
 
-function damage(n){
-  if(!alive) return;
-  hp = Math.max(0, hp-n); $('mhp').querySelector('i').style.width = (hp/3*100)+'%';
-  if(hp <= 0) kill();
+const MON_HP = 6;                                          // 괴물 한 마리 체력 (총 6발)
+const monCount = i => Math.min(3 + Math.floor(i/4), 6);     // 방마다 나오는 괴물 수 (3마리부터 최대 6마리)
+function onMonsters(aliveN, total, hpLeft, hpMax){
+  $('mhp').querySelector('i').style.width = (hpMax ? hpLeft/hpMax*100 : 0) + '%';
+  $('mhpText').textContent = `남은 괴물 ${aliveN} / ${total}`;
 }
-function onNadeHit(type){
+function onKill(remaining){
   if(!alive) return;
-  if(type==='flash'){ R3.freeze(4); say('괴물이 얼어붙었다! 지금 쏴라!', 1500); }
-  else if(type==='frag') damage(2);
+  money += 30; sfx.coin(); updateHud(); tone(70,1,'sawtooth',.2,30);
+  if(remaining > 0) say(`괴물 처치! 💰 +30원 · 남은 괴물 ${remaining}마리`, 1400);
+  else kill();
+}
+function onNadeHit(type, m){
+  if(!alive) return;
+  if(type==='flash'){ R3.freeze(m, 4); say('괴물이 얼어붙었다! 지금 쏴라!', 1500); }
+  else if(type==='frag') R3.hurt(m, 4);
   else if(type==='fire'){
-    say('괴물이 불탄다!', 1200); damage(1);
-    let c = 0; const iv = setInterval(() => { if(!alive || ++c > 2){ clearInterval(iv); return; } damage(1); }, 1000);
+    say('괴물이 불탄다!', 1200); R3.hurt(m, 2);
+    let c = 0; const iv = setInterval(() => { if(!alive || R3.isDead(m) || ++c > 2){ clearInterval(iv); return; } R3.hurt(m, 2); }, 1000);
   }
-  else if(type==='hole'){ say('블랙홀이 괴물을 빨아들였다!', 1500); damage(99); }
+  else if(type==='hole'){ say('블랙홀이 괴물을 빨아들였다!', 1500); R3.hurt(m, 999); }
+}
+// 야구공 던지기 (무한, 0.6초마다 한 번)
+function throwPitch(kind){
+  if(!alive || shopOpen) return;
+  if(R3.throwBall(kind)){ sfx.whoosh(); say(kind === 'curve' ? '⚾ 커브! 높이 떴다가 뚝 떨어진다' : '⚾ 변화구! 휘어서 들어간다', 700); }
+}
+function onBallHit(kind){
+  sfx.thud();
+  say(kind === 'curve' ? '커브 명중! 체력 −3' : '변화구 명중! 체력 −2', 800);
 }
 function onBoom(type){
   sfx.boom();
   hall.classList.remove('shake'); void hall.offsetWidth; hall.classList.add('shake');
   if(type==='flash'){ const fl = $('flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); }
 }
+// 가까운 괴물과의 거리에 따라 화면 가장자리가 빨개지고 심장 소리가 빨라짐
+let nextBeat = 0;
+function onNear(d){
+  const f = alive && !shopOpen ? Math.max(0, Math.min(1, (11-d)/9)) : 0;
+  $('fear').style.opacity = (f*.8).toFixed(2);
+  const now = performance.now();
+  if(f > 0 && now > nextBeat){ sfx.beat(f); nextBeat = now + 1150 - f*800; }
+  if(f > .5 && Math.random() < .004) sfx.growl();
+}
 function onTouch(){
   if(!alive) return;
-  sanity = Math.max(0, sanity-4); updateHud(); sfx.hurt();
+  sanity = Math.max(0, sanity-6); updateHud(); sfx.scare();
   const h = $('hurt'); h.classList.remove('on'); void h.offsetWidth; h.classList.add('on');
-  say('괴물이 할퀴었다! 정신력 −4', 900);
+  document.body.classList.remove('shake'); void document.body.offsetWidth; document.body.classList.add('shake');
+  say('으아악! 괴물이 덮쳤다! 정신력 −6', 900);
+  if(sanity <= 0) gameOver();
 }
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === hall;
@@ -781,18 +1052,20 @@ function nextRoom(){
   $('quiz').classList.add('hidden');
   hall.querySelectorAll('.blood').forEach(e=>e.remove());
   updateHud();
-  hp = 3; alive = true; answered = false;
-  R3.spawn(idx); R3.setActive(true);
-  $('mhp').querySelector('i').style.width = '100%'; $('mhp').classList.remove('hidden');
+  alive = true; answered = false;
+  const cnt = monCount(idx);
+  R3.spawn(idx, cnt, MON_HP); R3.setActive(true);
+  $('mhp').classList.remove('hidden');
   ['inv','pad'].forEach(id => $(id).classList.remove('hidden')); drawInv();
   $('hint').classList.toggle('hidden', document.pointerLockElement === hall);
   hall.classList.add('aim');
-  say(`방 ${idx+1} · 어딘가에서 괴물이 다가온다! 왼쪽 위 빨간 화살표를 따라가라!`, 2600);
+  say(`방 ${idx+1} · 괴물 ${cnt}마리가 다가온다! 모두 쓰러뜨려라! (오른쪽 클릭 · G = 수류탄)`, 2800);
   sfx.roar();
 }
 
 function fire(e){
   if(!alive || shopOpen) return;
+  if(e.button === 2){ e.preventDefault(); audio(); throwSel(); return; }   // 오른쪽 클릭 = 수류탄
   const locked = document.pointerLockElement === hall;
   if(!locked && e.pointerType === 'mouse' && hall.requestPointerLock){ audio(); hall.requestPointerLock(); return; }
   audio(); sfx.shot();
@@ -802,18 +1075,24 @@ function fire(e){
   if(R3.shoot(x, y)){
     const b = document.createElement('div'); b.className='blood'; b.style.left=x+'px'; b.style.top=y+'px';
     hall.appendChild(b); setTimeout(()=>b.remove(),700);
-    damage(1);
   } else {
     say('빗나갔다!', 700);
   }
 }
 hall.addEventListener('pointerdown', fire);
+hall.addEventListener('contextmenu', e => e.preventDefault());
+// 마우스 휠로 수류탄 고르기
+addEventListener('wheel', e => {
+  if(!alive || shopOpen) return;
+  const i = NADES.findIndex(n => n.id === sel), j = (i + (e.deltaY > 0 ? 1 : -1) + NADES.length) % NADES.length;
+  sel = NADES[j].id; drawInv(); say(`${NADES[j].name} 선택 (${inv[sel]}개)`, 800);
+}, {passive:true});
 
+// 방의 괴물을 모두 쓰러뜨렸을 때
 function kill(){
   alive = false; hall.classList.remove('aim');
-  R3.kill(); $('mhp').classList.add('hidden'); tone(70,1,'sawtooth',.2,30);
-  money += 30; sfx.coin(); updateHud();
-  say(`${KILL_LINES[idx % KILL_LINES.length]}  💰 +30원`, 1600);
+  $('mhp').classList.add('hidden');
+  say(`모두 처치! ${KILL_LINES[idx % KILL_LINES.length]}  💰 +30원`, 1600);
   setTimeout(showQuiz, 1300);
 }
 
@@ -959,15 +1238,27 @@ function finish(correct, answerText){
 }
 
 /* ───── 결과 ───── */
-function showResult(){
+// 정신력이 0 이 되면 죽음 → 게임 오버
+function gameOver(){
+  if(!alive) return;
+  alive = false; R3.setActive(false);
+  if(document.exitPointerLock) document.exitPointerLock();
+  sfx.scare(); setTimeout(() => sfx.growl(), 300);
+  $('fear').style.opacity = '1';
+  say('괴물에게 잡혔다…', 1500);
+  setTimeout(() => { $('fear').style.opacity = '0'; showResult(true); }, 1500);
+}
+
+function showResult(dead){
   $('quiz').classList.add('hidden'); $('hud').classList.add('hidden'); $('msg').classList.add('hidden');
   R3.hide(); R3.setActive(false); $('mhp').classList.add('hidden'); hall.classList.remove('flicker','aim');
   ['inv','pad','hint'].forEach(id => $(id).classList.add('hidden'));
   const n = list.length, pct = Math.round(score/n*100);
-  $('rTitle').textContent = pct>=80 ? '탈출 성공' : pct>=50 ? '간신히 탈출' : '아직 백룸 안…';
-  $('rPart').textContent = PARTS[part].name;
+  $('rTitle').textContent = dead ? '괴물에게 잡혔다' : pct>=80 ? '탈출 성공' : pct>=50 ? '간신히 탈출' : '아직 백룸 안…';
+  $('rPart').textContent = dead ? `${PARTS[part].name} · 방 ${idx+1} 에서 정신력이 0 이 되었다` : PARTS[part].name;
   $('rScore').textContent = `${score} / ${n}`;
-  $('rMsg').textContent = pct===100 ? '모든 괴물을 처치하고 모든 쪽지를 풀었다! 출구의 빛이 보인다.'
+  $('rMsg').textContent = dead ? '형광등이 꺼지고… 다시 처음부터 도전하자. (수류탄과 섬광탄으로 괴물을 막아 봐!)'
+    : pct===100 ? '모든 괴물을 처치하고 모든 쪽지를 풀었다! 출구의 빛이 보인다.'
     : pct>=80 ? `정답률 ${pct}%. 출구에 거의 다 왔다.`
     : pct>=50 ? `정답률 ${pct}%. 틀린 문제를 다시 보면 출구가 보일 거야.`
     : `정답률 ${pct}%. 형광등 소리가 점점 커진다… 한 번 더 도전!`;
